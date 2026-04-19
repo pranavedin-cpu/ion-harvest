@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>ION HARVEST - Signal Map</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<style>
+:root{
+  --bg:#060810;--bg2:#080d08;--border:#0f2a1a;
+  --green:#00ff88;--green-dim:#1a5c35;--green-dark:#1a3a1a;
+  --red:#ff4444;--orange:#ffaa00;--blue:#4488ff;--pink:#ff00ff;--text-dim:#333;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--green);font-family:'Courier New',monospace;overflow-x:hidden}
+.header{text-align:center;padding:12px 16px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,#0a1a0a,var(--bg));position:relative}
+.header::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent)}
+.header h1{font-size:18px;letter-spacing:5px;color:var(--green);text-shadow:0 0 20px #00ff8855}
+.header h2{font-size:9px;color:var(--green-dim);letter-spacing:2px;margin-top:4px}
+.status-row{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+.status-pill{background:#0a1a0a;border:1px solid var(--border);border-radius:4px;padding:3px 10px;font-size:9px;letter-spacing:1px;color:var(--green)}
+.dot{width:6px;height:6px;background:var(--green);border-radius:50%;display:inline-block;margin-right:5px;animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.2}}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:0.5}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 10px 0}
+.stat{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center;position:relative;overflow:hidden}
+.stat::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.stat.t::before{background:linear-gradient(90deg,transparent,var(--red),transparent)}
+.stat.s::before{background:linear-gradient(90deg,transparent,var(--orange),transparent)}
+.stat.g::before{background:linear-gradient(90deg,transparent,var(--blue),transparent)}
+.stat.c::before{background:linear-gradient(90deg,transparent,var(--green),transparent)}
+.num{font-size:22px;font-weight:bold;letter-spacing:3px}
+.lbl{font-size:8px;letter-spacing:2px;opacity:0.4;margin-top:3px}
+.t .num{color:var(--red);text-shadow:0 0 8px #ff444444}
+.s .num{color:var(--orange);text-shadow:0 0 8px #ffaa0044}
+.g .num{color:var(--blue);text-shadow:0 0 8px #4488ff44}
+.c .num{color:var(--green);text-shadow:0 0 8px #00ff8844}
+.alert-bar{background:#ff444415;border:1px solid var(--red);color:var(--red);padding:8px 14px;margin:8px 10px 0;border-radius:4px;font-size:10px;letter-spacing:2px;display:none;text-align:center;animation:blink 0.5s infinite}
+.alert-bar.show{display:block}
+.controls{display:flex;gap:6px;padding:8px 10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border)}
+.ctrl-label{font-size:8px;color:var(--text-dim);letter-spacing:2px;margin-right:2px}
+.btn{background:var(--bg2);border:1px solid var(--border);color:var(--green-dim);padding:4px 10px;font-family:'Courier New',monospace;font-size:9px;letter-spacing:1px;cursor:pointer;border-radius:3px;transition:all 0.2s}
+.btn:hover{background:var(--border);color:var(--green)}
+.btn.active{background:#0f2a1a;border-color:var(--green);color:var(--green)}
+.btn.danger{border-color:var(--red);color:var(--red)}
+.divider{width:1px;height:20px;background:var(--border);margin:0 4px}
+#map{height:420px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.leaflet-container{background:#060810}
+.leaflet-popup-content-wrapper{background:#080d08;border:1px solid #0f2a1a;border-radius:4px;color:#00ff88;font-family:'Courier New',monospace}
+.leaflet-popup-tip{background:#080d08}
+.leaflet-popup-close-button{color:#1a5c35 !important}
+.info-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:8px 10px;border-bottom:1px solid var(--border)}
+@media(min-width:600px){.info-grid{grid-template-columns:repeat(4,1fr)}}
+.info-card{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:8px}
+.info-card .ilabel{font-size:8px;color:var(--text-dim);letter-spacing:1px;margin-bottom:3px}
+.info-card .ivalue{font-size:11px;color:var(--green);letter-spacing:1px}
+.info-card .ivalue.warn{color:var(--red)}
+.info-card .ivalue.ok{color:var(--green)}
+.table-wrap{margin:8px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.table-header{padding:8px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.table-header span{font-size:9px;letter-spacing:2px;color:var(--green-dim)}
+table{width:100%;border-collapse:collapse;font-size:10px}
+th{padding:7px 10px;text-align:left;color:var(--green-dim);font-size:8px;letter-spacing:1px;border-bottom:1px solid var(--border)}
+td{padding:5px 10px;border-bottom:1px solid #0a0f0a;vertical-align:middle}
+tr:hover td{background:#0a150a}
+.bt{background:#ff444415;color:var(--red);border:1px solid #ff444430;padding:1px 5px;border-radius:2px;font-size:8px}
+.bs{background:#ffaa0015;color:var(--orange);border:1px solid #ffaa0030;padding:1px 5px;border-radius:2px;font-size:8px}
+.bg{background:#4488ff15;color:var(--blue);border:1px solid #4488ff30;padding:1px 5px;border-radius:2px;font-size:8px}
+.bw{background:#33333315;color:#666;border:1px solid #33333330;padding:1px 5px;border-radius:2px;font-size:8px}
+.bc{color:var(--text-dim);font-size:8px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--border)}
+.li{display:flex;align-items:center;gap:5px;font-size:9px;color:#444}
+.dot-r{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+.nav{text-align:center;padding:10px;border-top:1px solid var(--border);font-size:9px;letter-spacing:2px}
+.nav a{color:var(--green-dim);text-decoration:none;margin:0 14px}
+.nav a:hover{color:var(--green)}
+.nav a.active-page{color:var(--green);border-bottom:1px solid var(--green)}
+.footer{text-align:center;color:var(--text-dim);font-size:9px;padding:8px;letter-spacing:1px}
+.scan-ring{width:10px;height:10px;border:1.5px solid var(--green);border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite;display:inline-block}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>ION HARVEST</h1>
+  <h2>RF SURVEILLANCE — ELECTROMAGNETIC PICTURE — LIVE</h2>
+  <div class="status-row">
+    <div class="status-pill"><span class="dot"></span>SCANNING ACTIVE</div>
+    <div class="status-pill" id="loc-pill">LOCATING...</div>
+    <div class="status-pill" id="scan-pill">SCAN #-</div>
+    <div class="status-pill"><span class="scan-ring"></span>&nbsp;LIVE</div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat t"><div class="num" id="nt">-</div><div class="lbl">THREATS</div></div>
+  <div class="stat s"><div class="num" id="ns">-</div><div class="lbl">SUSPICIOUS</div></div>
+  <div class="stat g"><div class="num" id="ng">-</div><div class="lbl">STRONG</div></div>
+  <div class="stat c"><div class="num" id="nc">-</div><div class="lbl">TOTAL SCANS</div></div>
+</div>
+
+<div class="alert-bar" id="alert-bar">
+  WARNING — THREAT SIGNAL DETECTED NEAR NO-FLY ZONE
+</div>
+
+<div class="controls">
+  <span class="ctrl-label">LAYERS</span>
+  <button class="btn active" id="btn-signals" onclick="toggleLayer('signals')">SIGNALS</button>
+  <button class="btn active" id="btn-circles" onclick="toggleLayer('circles')">RF RANGE</button>
+  <button class="btn active" id="btn-zones"   onclick="toggleLayer('zones')">ZONES</button>
+  <button class="btn active" id="btn-adsb"    onclick="toggleLayer('adsb')">AIRCRAFT</button>
+  <button class="btn"        id="btn-sat"     onclick="toggleLayer('sat')">SATELLITE</button>
+  <button class="btn"        id="btn-towers"  onclick="toggleLayer('towers')">TOWERS</button>
+  <button class="btn"        id="btn-heat"    onclick="toggleLayer('heat')">HEATMAP</button>
+  <div class="divider"></div>
+  <span class="ctrl-label">AUTO</span>
+  <button class="btn active" id="btn-auto"    onclick="toggleAuto()">ON</button>
+  <div class="divider"></div>
+  <button class="btn danger"                  onclick="clearAll()">CLEAR</button>
+</div>
+
+<div id="map"></div>
+
+<div class="legend">
+  <div class="li"><span class="dot-r" style="background:#ff4444;box-shadow:0 0 4px #ff4444"></span>Threat</div>
+  <div class="li"><span class="dot-r" style="background:#ffaa00;box-shadow:0 0 4px #ffaa00"></span>Suspicious</div>
+  <div class="li"><span class="dot-r" style="background:#4488ff;box-shadow:0 0 4px #4488ff"></span>Strong</div>
+  <div class="li"><span class="dot-r" style="background:#00ff88;box-shadow:0 0 4px #00ff88"></span>Weak/clear</div>
+  <div class="li"><span class="dot-r" style="background:#ff00ff;box-shadow:0 0 4px #ff00ff"></span>Your node</div>
+  <div class="li"><span class="dot-r" style="background:#ff4444;opacity:0.4"></span>No-fly zone</div>
+  <div class="li"><span class="dot-r" style="background:#ffaa00;opacity:0.4"></span>Caution zone</div>
+  <div class="li"><span class="dot-r" style="background:#4488ff;opacity:0.4"></span>Cell tower</div>
+</div>
+
+<div class="info-grid">
+  <div class="info-card"><div class="ilabel">YOUR LOCATION</div><div class="ivalue" id="loc-val">Detecting...</div></div>
+  <div class="info-card"><div class="ilabel">AIRPORT STATUS</div><div class="ivalue ok" id="airport-val">Checking...</div></div>
+  <div class="info-card"><div class="ilabel">JAMMERS</div><div class="ivalue ok" id="jammer-val">None detected</div></div>
+  <div class="info-card"><div class="ilabel">ACTIVE SIGNALS</div><div class="ivalue" id="active-val">-</div></div>
+  <div class="info-card"><div class="ilabel">SCAN RADIUS</div><div class="ivalue">~50 km</div></div>
+  <div class="info-card"><div class="ilabel">RTL-SDR</div><div class="ivalue ok">V4 ACTIVE</div></div>
+  <div class="info-card"><div class="ilabel">AI MODEL</div><div class="ivalue ok">LOADED</div></div>
+  <div class="info-card"><div class="ilabel">LAST UPDATE</div><div class="ivalue" id="last-val">--:--:--</div></div>
+</div>
+
+<div class="table-wrap">
+  <div class="table-header">
+    <span>LIVE RF SPECTRUM — 33 BANDS</span>
+    <span id="scan-label">SCAN #-</span>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>BAND</th><th>FREQUENCY</th>
+        <th>POWER</th><th>STATUS</th><th>AI ID</th>
+      </tr>
+    </thead>
+    <tbody id="tb"></tbody>
+  </table>
+</div>
+
+<div class="nav">
+  <a href="/">DASHBOARD</a>
+  <a href="/map" class="active-page">SIGNAL MAP</a>
+</div>
+
+<div class="footer" id="ft">INITIALIZING ION HARVEST MAP...</div>
+
+<script>
+// ================================================================
+// ION HARVEST MAP v2.0
+// EDIT SECTION: Change these values when deploying to a new city
+// ================================================================
+
+let LAT  = 30.3165;   // Default: Dehradun latitude
+let LNG  = 78.0322;   // Default: Dehradun longitude
+let CITY = 'Dehradun, Uttarakhand';
+
+// Auto GPS — works anywhere in the world automatically
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      LAT = pos.coords.latitude;
+      LNG = pos.coords.longitude;
+      map.setView([LAT,LNG], 13);
+      document.getElementById('loc-pill').textContent = LAT.toFixed(4)+'N '+LNG.toFixed(4)+'E';
+      document.getElementById('loc-val').textContent  = LAT.toFixed(4)+'N '+LNG.toFixed(4)+'E';
+    },
+    () => {
+      document.getElementById('loc-pill').textContent = CITY;
+      document.getElementById('loc-val').textContent  = LAT.toFixed(4)+'N '+LNG.toFixed(4)+'E';
+    }
+  );
+} else {
+  document.getElementById('loc-pill').textContent = CITY;
+  document.getElementById('loc-val').textContent  = LAT.toFixed(4)+'N '+LNG.toFixed(4)+'E';
+}
+
+// ── Map ──────────────────────────────────────────────────────────
+const map = L.map('map', {center:[LAT,LNG], zoom:12});
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  {attribution:'ION HARVEST', maxZoom:19}).addTo(map);
+
+// ── Layers ───────────────────────────────────────────────────────
+const signalLayer = L.layerGroup().addTo(map);
+const circleLayer = L.layerGroup().addTo(map);
+const zoneLayer   = L.layerGroup().addTo(map);
+const adsbLayer   = L.layerGroup().addTo(map);
+const satLayer    = L.layerGroup();
+let satOverlay = L.imageOverlay('/api/satellite_image', [[21.0, 68.0], [39.0, 88.0]], {opacity: 0.65}).addTo(satLayer);
+const towerLayer  = L.layerGroup();
+let   heatLayer   = null;
+let   autoOn=true, heatOn=false, towersOn=false, heatData=[];
+
+// ── Your node marker ─────────────────────────────────────────────
+L.marker([LAT,LNG], {icon:L.divIcon({
+  className:'',
+  html:'<div style="width:20px;height:20px;background:#ff00ff;border-radius:50%;border:2px solid #fff;box-shadow:0 0 14px #ff00ff;animation:pulse 2s infinite"></div>',
+  iconSize:[20,20],iconAnchor:[10,10]
+})}).addTo(map).bindPopup('<b style="color:#ff00ff">ION HARVEST NODE</b><br>Dev Bhoomi Uttarakhand University<br>Dehradun, Uttarakhand');
+
+// ── Threat zones ─────────────────────────────────────────────────
+// EDIT: Add/remove zones. lat/lng are absolute coordinates.
+const ZONES = [
+  {lat:30.4090,lng:77.8893,r:5000,color:'#ff4444',name:'Jolly Grant Airport',   desc:'5km no-fly zone'},
+  {lat:30.2890,lng:78.0490,r:3000,color:'#ff4444',name:'Military Cantonment',   desc:'3km restricted zone'},
+  {lat:30.3165,lng:78.0322,r:2000,color:'#ffaa00',name:'Dev Bhoomi University', desc:'2km caution zone'},
+  {lat:30.3256,lng:78.0438,r:1200,color:'#ffaa00',name:'Dehradun City Center',  desc:'Monitor zone'},
+  {lat:30.3753,lng:77.9679,r:2500,color:'#ffaa00',name:'FRI Campus',            desc:'Caution zone'},
+];
+
+ZONES.forEach(z => {
+  L.circle([z.lat,z.lng],{radius:z.r,color:z.color,fillColor:z.color,fillOpacity:0.05,weight:1,dashArray:'5 5'})
+    .addTo(zoneLayer).bindPopup(`<b style="color:${z.color}">${z.name}</b><br><span style="color:#888">${z.desc}</span>`);
+  L.marker([z.lat,z.lng],{icon:L.divIcon({
+    className:'',
+    html:`<div style="font-size:8px;color:${z.color};background:#060810cc;border:1px solid ${z.color}44;padding:2px 5px;border-radius:2px;white-space:nowrap;letter-spacing:1px">${z.name}</div>`,
+    iconAnchor:[50,8]
+  })}).addTo(zoneLayer);
+});
+
+// ── Cell towers ──────────────────────────────────────────────────
+// EDIT: Replace with real tower coordinates for your city
+const TOWERS = [
+  {lat:30.3300,lng:78.0500,name:'Airtel 4G',color:'#ff4444'},
+  {lat:30.3100,lng:78.0200,name:'Jio 4G',   color:'#4488ff'},
+  {lat:30.3400,lng:78.0100,name:'Vi 4G',    color:'#ffaa00'},
+  {lat:30.3050,lng:78.0450,name:'BSNL 2G',  color:'#00ff88'},
+  {lat:30.3500,lng:78.0300,name:'Airtel 5G',color:'#ff6666'},
+  {lat:30.2950,lng:78.0550,name:'Jio 5G',   color:'#6699ff'},
+  {lat:30.3700,lng:77.9800,name:'Vi 4G',    color:'#ffbb33'},
+  {lat:30.2800,lng:78.1000,name:'BSNL 2G',  color:'#33ff99'},
+];
+
+TOWERS.forEach(t => {
+  L.marker([t.lat,t.lng],{icon:L.divIcon({
+    className:'',
+    html:`<div style="width:10px;height:10px;background:${t.color};border-radius:50%;border:1.5px solid rgba(255,255,255,0.5);opacity:0.85"></div>`,
+    iconSize:[10,10],iconAnchor:[5,5]
+  })}).addTo(towerLayer).bindPopup(`<b style="color:${t.color}">${t.name}</b><br><span style="color:#888">Cell Tower</span>`);
+  L.circle([t.lat,t.lng],{radius:800,color:t.color,fillColor:t.color,fillOpacity:0.03,weight:0.5}).addTo(towerLayer);
+});
+
+// ── Signal position offsets from your GPS location ───────────────
+// EDIT: Adjust offsets (lat offset, lng offset in degrees)
+const OFFSETS = {
+  'Drone 433MHz':       [ 0.004,  0.018],
+  'Drone 915MHz':       [-0.002,  0.013],
+  'Drone FPV video':    [ 0.002, -0.004],
+  'Drone telemetry':    [ 0.006,  0.023],
+  'DJI Mavic ctrl':     [-0.003,  0.000],
+  'Phone 2G 900':       [ 0.014,  0.018],
+  'Phone 4G 1800':      [-0.007, -0.012],
+  'Phone 4G 850':       [ 0.009,  0.006],
+  'Phone 4G 700':       [-0.012, -0.017],
+  'Phone Paging':       [ 0.019,  0.023],
+  'Zigbee 868':         [ 0.003, -0.001],
+  'DECT phone':         [ 0.000, -0.003],
+  'Smart meter':        [ 0.005,  0.005],
+  'Aircraft ADS-B':     [ 0.093, -0.143],
+  'Air Traffic':        [ 0.094, -0.143],
+  'Air emergency':      [ 0.092, -0.143],
+  'GPS L1':             [ 0.000,  0.000],
+  'Weather sat':        [ 0.001,  0.001],
+  'FM Radio':           [ 0.044,  0.028],
+  'DAB Radio':          [ 0.039,  0.033],
+  'Police 450':         [-0.009, -0.014],
+  'Police 380':         [-0.008, -0.013],
+  'Military UHF':       [-0.027,  0.017],
+  'Border security':    [-0.037,  0.048],
+  'Marine VHF':         [ 0.054,  0.038],
+  'Train control':      [-0.017,  0.018],
+  'Remote ctrl 315':    [ 0.001,  0.002],
+  'Car key fob':        [ 0.001,  0.002],
+  'Pager POCSAG':       [-0.005,  0.000],
+  'ACARS aircraft':     [ 0.093, -0.143],
+  'ISS space station':  [ 0.000,  0.000],
+  'Ham radio 2m':       [ 0.007,  0.009],
+  'Ham radio 70cm':     [ 0.007,  0.009],
+};
+
+// ── Helper functions ─────────────────────────────────────────────
+function col(s){
+  if(s.includes('THREAT'))     return '#ff4444';
+  if(s.includes('SUSPICIOUS')) return '#ffaa00';
+  if(s.includes('STRONG'))     return '#4488ff';
+  return '#00ff88';
+}
+function sz(s){
+  if(s.includes('THREAT'))     return 15;
+  if(s.includes('SUSPICIOUS')) return 11;
+  if(s.includes('STRONG'))     return 13;
+  return 7;
+}
+function rfr(dbm){
+  const d=parseFloat(dbm);
+  return isNaN(d)?300:Math.max(150,Math.min(2500,(d+20)*32));
+}
+function distKm(a,b,c,d){
+  const R=6371,dL=(c-a)*Math.PI/180,dl=(d-b)*Math.PI/180;
+  const x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dl/2)**2;
+  return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+function freq(hz){
+  hz=parseInt(hz);
+  if(hz>=1e9)  return (hz/1e9).toFixed(3)+' GHz';
+  if(hz>=1e6)  return (hz/1e6).toFixed(1)+' MHz';
+  return (hz/1e3).toFixed(0)+' kHz';
+}
+function badge(s){
+  if(s.includes('THREAT'))     return '<span class="bt">THREAT</span>';
+  if(s.includes('SUSPICIOUS')) return '<span class="bs">SUSPIC</span>';
+  if(s.includes('STRONG'))     return '<span class="bg">STRONG</span>';
+  if(s.includes('WEAK'))       return '<span class="bw">WEAK</span>';
+  return '<span class="bc">CLEAR</span>';
+}
+
+// ── Layer toggles ────────────────────────────────────────────────
+function toggleLayer(n){
+  const b=document.getElementById('btn-'+n);
+  if(n==='signals'){
+    if(map.hasLayer(signalLayer)){map.removeLayer(signalLayer);b.classList.remove('active')}
+    else{map.addLayer(signalLayer);b.classList.add('active')}
+  } else if(n==='circles'){
+    if(map.hasLayer(circleLayer)){map.removeLayer(circleLayer);b.classList.remove('active')}
+    else{map.addLayer(circleLayer);b.classList.add('active')}
+  } else if(n==='zones'){
+    if(map.hasLayer(zoneLayer)){map.removeLayer(zoneLayer);b.classList.remove('active')}
+    else{map.addLayer(zoneLayer);b.classList.add('active')}
+  } else if(n==='adsb'){
+    if(map.hasLayer(adsbLayer)){map.removeLayer(adsbLayer);b.classList.remove('active')}
+    else{map.addLayer(adsbLayer);b.classList.add('active')}
+  } else if(n==='sat'){
+    if(map.hasLayer(satLayer)){map.removeLayer(satLayer);b.classList.remove('active')}
+    else{
+      satOverlay.setUrl('/api/satellite_image?t=' + new Date().getTime());
+      map.addLayer(satLayer);b.classList.add('active');
+    }
+  } else if(n==='towers'){
+    towersOn=!towersOn;b.classList.toggle('active',towersOn);
+    if(towersOn)map.addLayer(towerLayer);else map.removeLayer(towerLayer);
+  } else if(n==='heat'){
+    heatOn=!heatOn;b.classList.toggle('active',heatOn);
+    if(!heatOn&&heatLayer){map.removeLayer(heatLayer);heatLayer=null;}
+  }
+}
+function toggleAuto(){
+  autoOn=!autoOn;
+  const b=document.getElementById('btn-auto');
+  b.textContent=autoOn?'ON':'OFF';
+  b.classList.toggle('active',autoOn);
+}
+function clearAll(){
+  signalLayer.clearLayers();circleLayer.clearLayers();
+  if(heatLayer){map.removeLayer(heatLayer);heatLayer=null;}heatData=[];
+}
+
+// ── Main update ──────────────────────────────────────────────────
+async function update(){
+  if(!autoOn)return;
+  try{
+    const r=await fetch('/api/latest');
+    const d=await r.json();
+
+    document.getElementById('nt').textContent=d.stats.threats;
+    document.getElementById('ns').textContent=d.stats.suspicious;
+    document.getElementById('ng').textContent=d.stats.strong;
+    document.getElementById('nc').textContent=d.stats.total_scans;
+    document.getElementById('last-val').textContent=new Date().toLocaleTimeString();
+    if(d.scan.length){
+      document.getElementById('scan-pill').textContent='SCAN #'+d.scan[0].scan;
+      document.getElementById('scan-label').textContent='SCAN #'+d.scan[0].scan;
+    }
+
+    signalLayer.clearLayers();
+    circleLayer.clearLayers();
+    heatData=[];
+
+    let jammerFound=false,noFlyAlert=false,activeCount=0,html='';
+
+    d.scan.forEach((row,i)=>{
+      const dbm=parseFloat(row.power_dbm);
+      const c=col(row.status);
+      const off=OFFSETS[row.band]||[0,0];
+
+      if(row.band.toLowerCase().includes('jammer')||
+        (row.ai_label&&row.ai_label.toLowerCase().includes('jammer')))jammerFound=true;
+
+      if(!row.status.includes('CLEAR')&&!row.status.includes('OUT')){
+        activeCount++;
+        const j=0.0015;
+        const lat=LAT+off[0]+(Math.random()-0.5)*j;
+        const lng=LNG+off[1]+(Math.random()-0.5)*j;
+
+        if(row.status.includes('THREAT')&&distKm(lat,lng,30.4090,77.8893)<5)noFlyAlert=true;
+
+        const s=sz(row.status);
+        L.marker([lat,lng],{icon:L.divIcon({
+          className:'',
+          html:`<div style="width:${s}px;height:${s}px;background:${c};border-radius:50%;border:1.5px solid rgba(255,255,255,0.35);box-shadow:0 0 ${s}px ${c}66;${row.status.includes('THREAT')?'animation:pulse 1.5s infinite':''}"></div>`,
+          iconSize:[s,s],iconAnchor:[s/2,s/2]
+        })}).addTo(signalLayer).bindPopup(`
+          <div style="font-family:'Courier New',monospace;font-size:11px;min-width:200px">
+            <b style="color:${c};letter-spacing:1px">${row.band}</b><br>
+            <span style="color:#555">Freq: ${freq(row.frequency)}</span><br>
+            <span style="color:#ccc">Power: ${isNaN(dbm)?'---':dbm.toFixed(1)} dBm</span><br>
+            <span style="color:${c}">Status: ${row.status}</span><br>
+            ${row.ai_label&&row.ai_label!='N/A'&&row.ai_label!='No model'?`<span style="color:#00ff88">AI: ${row.ai_label}</span><br>`:''}
+            ${row.device_id&&row.device_id!='N/A'&&row.device_id!='Unknown Device'?`<span style="color:#4488ff">Device: ${row.device_id}</span>`:''}
+          </div>`);
+
+        L.circle([lat,lng],{radius:rfr(dbm),color:c,fillColor:c,fillOpacity:0.03,weight:0.5}).addTo(circleLayer);
+
+        if(!isNaN(dbm)&&dbm>10)heatData.push([lat,lng,Math.min(1.0,(dbm+20)/80)]);
+      }
+
+      html+=`<tr>
+        <td style="color:#1a3a1a">${String(i+1).padStart(2,'0')}</td>
+        <td>${row.band}</td>
+        <td style="color:#1a5c35">${freq(row.frequency)}</td>
+        <td style="color:#ccc">${isNaN(dbm)?'---':dbm.toFixed(1)}<span style="color:#1a3a1a;font-size:8px"> dBm</span></td>
+        <td>${badge(row.status)}</td>
+        <td style="color:#00ff8877;font-size:9px">${row.ai_label&&row.ai_label!='N/A'&&row.ai_label!='No model'?row.ai_label:'—'}</td>
+      </tr>`;
+    });
+
+    document.getElementById('tb').innerHTML=html;
+    document.getElementById('active-val').textContent=activeCount+' signals';
+
+    if(heatOn){
+      if(heatLayer)map.removeLayer(heatLayer);
+      if(heatData.length>0)heatLayer=L.heatLayer(heatData,{
+        radius:35,blur:25,maxZoom:15,
+        gradient:{0.2:'#00ff88',0.5:'#ffaa00',1.0:'#ff4444'}
+      }).addTo(map);
+    }
+
+    const ab=document.getElementById('alert-bar');
+    if(noFlyAlert){ab.classList.add('show');ab.textContent='WARNING — THREAT NEAR JOLLY GRANT AIRPORT NO-FLY ZONE'}
+    else ab.classList.remove('show');
+
+    const je=document.getElementById('jammer-val');
+    je.textContent=jammerFound?'JAMMER DETECTED!':'None detected';
+    je.className='ivalue '+(jammerFound?'warn':'ok');
+
+    const ae=document.getElementById('airport-val');
+    ae.textContent=noFlyAlert?'ALERT — DRONE NEAR ZONE':'Jolly Grant — Clear';
+    ae.className='ivalue '+(noFlyAlert?'warn':'ok');
+
+    document.getElementById('ft').textContent=
+      'UPDATED: '+new Date().toLocaleTimeString()+
+      ' | ACTIVE: '+activeCount+
+      ' | GPS: '+LAT.toFixed(4)+'N '+LNG.toFixed(4)+'E | ION HARVEST V2.0';
+
+  }catch(e){
+    document.getElementById('ft').textContent='WAITING FOR SCANNER DATA... | '+new Date().toLocaleTimeString();
+  }
+}
+
+async function updateADSB(){
+  if(!autoOn)return;
+  try{
+    const r=await fetch('/api/adsb_live');
+    const d=await r.json();
+    adsbLayer.clearLayers();
+    if(Array.isArray(d)) {
+      d.forEach(plane=>{
+        const color = plane.source.includes('RF') ? '#ffaa00' : '#4488ff';
+        L.marker([plane.lat, plane.lon], {icon:L.divIcon({
+          className:'',
+          html:`<div style="font-size:16px; filter: drop-shadow(0px 0px 4px ${color})">✈️</div>`,
+          iconSize:[20,20],iconAnchor:[10,10]
+        })}).addTo(adsbLayer).bindPopup(`
+        <div style="font-family:'Courier New',monospace;font-size:11px;min-width:180px;background:#080d08;color:#00ff88;">
+          <b style="color:${color}">${plane.callsign}</b> (ICAO: ${plane.icao})<br>
+          <span style="color:#aaa">Alt: ${plane.alt||'---'}m</span><br>
+          <span style="color:#00ff88">Track: ${plane.source}</span>
+        </div>`);
+      });
+    }
+  }catch(e){}
+}
+
+update();
+updateADSB();
+setInterval(update,5000);
+setInterval(updateADSB,5000);
+</script>
+</body>
+</html>

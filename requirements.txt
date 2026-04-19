@@ -1,0 +1,16 @@
+flask
+numpy
+scipy
+scikit-learn
+joblib
+requests
+pyrtlsdr
+h5py
+PyQt5
+pyqtgraph
+pyModeS
+skyfield
+Pillow
+sqlite3
+argparse
+sounddevice
